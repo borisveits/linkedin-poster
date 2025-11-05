@@ -2,7 +2,7 @@
 import os
 import feedparser
 from openai import OpenAI
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from linkedin_oauth import LinkedInOAuth
 
@@ -60,19 +60,43 @@ def fetch_and_summarize(topic_feeds, topic_name):
     for article in articles:
         del article['date']
     
+    # Dynamic prompt based on topic
+    topic_prompts = {
+        'Full Stack': {
+            'title': 'Full-Stack Development News',
+            'context': 'full-stack development',
+            'hook': "what's shaking up full-stack this week?",
+            'hashtags': '#FullStackDev #WebDev #TechNews #JavaScript #NodeJS'
+        },
+        'AI/LLM': {
+            'title': 'AI and LLM News',
+            'context': 'artificial intelligence and large language models',
+            'hook': "what's happening in AI and LLMs this week?",
+            'hashtags': '#AI #MachineLearning #LLM #TechNews #ArtificialIntelligence'
+        },
+        'Crypto/Web3': {
+            'title': 'Crypto and Web3 News',
+            'context': 'cryptocurrency, DeFi, and Web3',
+            'hook': "what's happening in crypto and Web3 this week?",
+            'hashtags': '#Crypto #Web3 #DeFi #Blockchain #TechNews'
+        }
+    }
+    
+    topic_info = topic_prompts.get(topic_name, topic_prompts['Full Stack'])
+    
     prompt = (
-        "Task: Create an Engaging LinkedIn Post on Weekly "
-        "Full-Stack Development News\n\n"
+        f"Task: Create an Engaging LinkedIn Post on Weekly "
+        f"{topic_info['title']}\n\n"
         "Role: You are a friendly tech enthusiast and expert "
         "summarizer, passionate about sharing insights with "
         "fellow developers in a conversational way.\n\n"
-        "Context: Your aim is to craft a short, engaging "
-        "LinkedIn post summarizing the top news in full-stack "
-        "development from the past 7 days. Draw from the "
-        "articles provided below to keep it fresh, highlight "
-        "trends, tools, and updates that matter to pros. "
-        "Make it fun, relatable, and interactive to spark "
-        "discussions.\n\n"
+        f"Context: Your aim is to craft a short, engaging "
+        f"LinkedIn post summarizing the top news in "
+        f"{topic_info['context']} from the past 7 days. Draw "
+        "from the articles provided below to keep it fresh, "
+        "highlight trends, tools, and updates that matter to "
+        "pros. Make it fun, relatable, and interactive to "
+        "spark discussions.\n\n"
         "Articles to summarize:\n"
     )
     
@@ -85,21 +109,19 @@ def fetch_and_summarize(topic_feeds, topic_name):
     
     prompt += (
         "Instructions:\n"
-        "Structure: Start with a hook (e.g., 'Hey devs, "
-        "what's shaking up full-stack this week?'), list "
-        "3-5 key highlights in bullet points with brief "
-        "explanations, add your friendly take (e.g., 'I'm "
-        "excited about this because...'), end with a question "
-        "to engage (e.g., 'What's your top pick? Share "
-        "below!').\n\n"
+        f"Structure: Start with a hook (e.g., 'Hey devs, "
+        f"{topic_info['hook']}'), list 3-5 key highlights in "
+        "bullet points with brief explanations, add your "
+        "friendly take (e.g., 'I'm excited about this "
+        "because...'), end with a question to engage (e.g., "
+        "'What's your top pick? Share below!').\n\n"
         "Tone: Friendly, approachable—like chatting with "
         "colleagues. Use emojis sparingly for energy.\n\n"
         "Length: 200-400 words max. Be concise, paraphrase "
         "everything, quote sparingly.\n\n"
         "Add value: Emphasize impacts (e.g., 'This tool "
         "could speed up your workflow!').\n\n"
-        "End with 3-5 hashtags like #FullStackDev #WebDev "
-        "#TechNews #JavaScript #NodeJS.\n\n"
+        f"End with 3-5 hashtags like {topic_info['hashtags']}.\n\n"
         "Output only the final LinkedIn post text, ready to "
         "copy-paste."
     )
@@ -208,17 +230,30 @@ def run_workflow(topic_name=None):
             print(f"Available topics: {', '.join([t['name'] for t in topics])}")
             return
     else:
-        current_day = datetime.now().weekday()
-        # Monday (0) -> Full Stack, Wednesday (2) -> Crypto/Web3, Friday (4) -> AI/LLM
+        # Use UTC time to match GitHub Actions timezone
+        # This ensures consistency between local runs and cloud runs
+        current_day = datetime.now(timezone.utc).weekday()
+        day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 
+                     'Friday', 'Saturday', 'Sunday']
+        
+        print(f"Current UTC day: {day_names[current_day]} "
+              f"(weekday={current_day})")
+        
+        # Monday (0) -> Full Stack, Wednesday (2) -> Crypto/Web3, 
+        # Friday (4) -> AI/LLM
         if current_day == 0:  # Monday
-            topic = next((t for t in topics if t['name'] == 'Full Stack'), None)
+            topic = next((t for t in topics 
+                         if t['name'] == 'Full Stack'), None)
         elif current_day == 2:  # Wednesday
-            topic = next((t for t in topics if t['name'] == 'Crypto/Web3'), None)
+            topic = next((t for t in topics 
+                         if t['name'] == 'Crypto/Web3'), None)
         elif current_day == 4:  # Friday
-            topic = next((t for t in topics if t['name'] == 'AI/LLM'), None)
+            topic = next((t for t in topics 
+                         if t['name'] == 'AI/LLM'), None)
         else:
-            print(f"Today is {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][current_day]}")
-            print("No scheduled post for today. Run with topic argument to post manually.")
+            print(f"Today is {day_names[current_day]} (UTC)")
+            print("No scheduled post for today. Run with topic "
+                  "argument to post manually.")
             return
     
     print(f"Selected topic: {topic['name']}")
